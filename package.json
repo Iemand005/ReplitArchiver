@@ -16,9 +16,13 @@
   },
   "license": "ISC",
   "author": "Lasse Lauwerys",
-  "type": "commonjs",
+  "type": "module",
   "main": "download.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "download": "node --experimental-strip-types --env-file=.env download.ts",
+    "test": "node --experimental-strip-types --check Replit.ts"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

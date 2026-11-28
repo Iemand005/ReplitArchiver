@@ -1,2 +1,5 @@
 dumps
 *.log
+.env
+archive
+tmp_*.ps1
