@@ -1,0 +1,24 @@
+{
+  "name": "replit-archiver",
+  "version": "1.0.0",
+  "description": "Replit has gone to shit. Let's get outta here...",
+  "keywords": [
+    "replit",
+    "archiver"
+  ],
+  "homepage": "https://github.com/Iemand005/ReplitArchiver#readme",
+  "bugs": {
+    "url": "https://github.com/Iemand005/ReplitArchiver/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Iemand005/ReplitArchiver.git"
+  },
+  "license": "ISC",
+  "author": "Lasse Lauwerys",
+  "type": "commonjs",
+  "main": "download.ts",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
