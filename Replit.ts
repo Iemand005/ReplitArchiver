@@ -323,14 +323,31 @@ export class ReplitClient {
     return { status: res.status, ok: res.ok, rawPath: fullRawPath, responseText, responseJson };
   }
 
-  async rawRequest(label: string, url: string, init: RequestInit = {}, rawSubdir = 'raw/http'): Promise<{ status: number; ok: boolean; rawPath: string; responseText: string; responseJson?: unknown }> {
+  async rawRequest(label: string, url: string, init: RequestInit = {}, rawSubdir = 'raw/http'): Promise<{ status: number; ok: boolean; rawPath: string; bodyPath?: string; responseText?: string; responseJson?: unknown; headers: Record<string, string> }> {
     const startedAt = new Date().toISOString();
     const res = await fetch(url, init);
-    const responseText = await res.text();
-    let responseJson: unknown;
-    try { responseJson = JSON.parse(responseText); } catch {}
+    const buf = Buffer.from(await res.arrayBuffer());
     const headers: Record<string, string> = {};
     res.headers.forEach((v, k) => { headers[k] = v; });
+    const ct = (headers['content-type'] || '').toLowerCase();
+    const isText = ct.includes('json') || ct.includes('text') || ct.includes('xml') || ct.includes('javascript') || ct.includes('graphql');
+    let responseText: string | undefined;
+    let responseJson: unknown;
+    let bodyPath: string | undefined;
+    if (isText) {
+      responseText = buf.toString('utf8');
+      try { responseJson = JSON.parse(responseText); } catch {}
+    } else {
+      const ext = extFromContentType(ct) || '.bin';
+      const bp = path.join(rawSubdir, `${startedAt.replace(/[:.]/g, '-')}_${this.sanitizeSegment(label)}${ext}`);
+      const fullBp = path.join(this.archiveDir, bp);
+      await this.ensureDir(path.dirname(fullBp));
+      await fs.writeFile(fullBp, buf);
+      bodyPath = fullBp;
+      // also try to parse as text/json just in case
+      const maybeText = buf.toString('utf8');
+      try { responseJson = JSON.parse(maybeText); responseText = maybeText; } catch { if (maybeText.length < 20000 && !maybeText.includes('\u0000')) responseText = maybeText; }
+    }
     const rawPath = path.join(rawSubdir, `${startedAt.replace(/[:.]/g, '-')}_${this.sanitizeSegment(label)}.json`);
     const fullRawPath = path.join(this.archiveDir, rawPath);
     await this.writeRawJson(rawPath, {
@@ -342,10 +359,13 @@ export class ReplitClient {
       status: res.status,
       ok: res.ok,
       responseHeaders: headers,
+      contentType: ct,
+      bytes: buf.length,
+      bodyPath,
       responseJson: responseJson ?? null,
       responseText: responseJson === undefined ? responseText : undefined,
     });
-    return { status: res.status, ok: res.ok, rawPath: fullRawPath, responseText, responseJson };
+    return { status: res.status, ok: res.ok, rawPath: fullRawPath, bodyPath, responseText, responseJson, headers };
   }
 }
 
@@ -367,6 +387,17 @@ function redactHeaders(headers: HeadersInit | undefined): unknown {
   }
   if (Array.isArray(headers)) return headers.map(([k, v]) => [k, k.toLowerCase() === 'cookie' ? '[REDACTED]' : v]);
   const obj: Record<string, string> = {};
-  for (const [k, v] of Object.entries(headers)) obj[k] = k.toLowerCase() === 'cookie' ? '[REDACTED]' : String(v);
+  for (const [k, v] of Object.entries(headers as Record<string, string>)) obj[k] = k.toLowerCase() === 'cookie' ? '[REDACTED]' : String(v);
   return obj;
+}
+
+function extFromContentType(ct: string): string | null {
+  if (ct.includes('application/zip')) return '.zip';
+  if (ct.includes('application/gzip') || ct.includes('application/x-gzip')) return '.gz';
+  if (ct.includes('application/x-tar')) return '.tar';
+  if (ct.includes('application/octet-stream')) return '.bin';
+  if (ct.includes('text/html')) return '.html';
+  if (ct.includes('text/plain')) return '.txt';
+  if (ct.includes('application/json')) return '.json';
+  return null;
 }
