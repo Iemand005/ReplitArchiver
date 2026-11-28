@@ -190,7 +190,13 @@ export class ReplitClient {
   async getCurrentUserRaw(): Promise<GraphQLCallResult> {
     return this.graphql({
       operationName: 'CurrentUser',
-      query: 'query CurrentUser { currentUser { id username } }',
+      query: `query CurrentUser {
+        currentUser {
+          id username email fullName firstName lastName bio image url isSubscribed
+          timeCreated timeUpdated karma roles { id name } teams { id slug name }
+          customer { id } personalOrgId
+        }
+      }`,
       variables: {},
     }, { label: 'CurrentUser' });
   }
@@ -213,6 +219,79 @@ export class ReplitClient {
       },
     };
     return this.graphql(request, { label: `CurrentUserRepls_after_${after ?? 'start'}` });
+  }
+
+  async getReplDetailsRaw(replId: string): Promise<GraphQLCallResult> {
+    const query = `query ReplDetails($id: String!) {
+      repl(id: $id) {
+        __typename id title slug description url imageUrl iconUrl
+        timeCreated timeUpdated lastOpened
+        isPrivate isRenamed isAlwaysOn isProjectFork isOwner
+        language templateLabel templateUrl
+        size powerUpTime lastPublished
+        likeCount publicForkCount runCount
+        sourceUrl hostedUrl
+        owner { __typename ... on User { id username fullName image url } ... on Team { id slug name } }
+        user { id username fullName image url }
+        org { id slug name }
+        folder { id name }
+        rootFolder { id }
+        config { isServer runCommand buildCommand language }
+        templateInfo { label iconUrl imageUrl }
+        multiplayers { id username }
+        pinnedToProfile
+        nixed
+        database { __typename }
+        deployment { __typename id activeDeployment { __typename id } }
+        deployments { __typename id }
+        publishedAs { __typename id }
+        recentHistory { __typename }
+        origin { __typename id url }
+        upstream { __typename id url }
+        git { __typename url remote remotes { url } }
+        domains { __typename id domain }
+        customDomains { __typename id domain }
+        analytics { __typename }
+        roles { __typename id name }
+        replAvailabilityStatus { __typename isAvailable }
+        currentUserPermissions { __typename }
+      }
+    }`;
+    return this.graphql({ operationName: 'ReplDetails', query, variables: { id: replId } }, { label: `ReplDetails_${replId}` });
+  }
+
+  async getReplByUrlRaw(url: string): Promise<GraphQLCallResult> {
+    const query = `query ReplByUrl($url: String!) {
+      repl(url: $url) {
+        __typename id title slug description url
+        timeCreated timeUpdated lastOpened isPrivate
+        owner { __typename ... on User { id username } ... on Team { id slug } }
+      }
+    }`;
+    return this.graphql({ operationName: 'ReplByUrl', query, variables: { url } }, { label: `ReplByUrl_${this.sanitizeSegment(url)}` });
+  }
+
+  async introspectRaw(): Promise<GraphQLCallResult> {
+    const query = `query IntrospectionQuery {
+      __schema {
+        queryType { name }
+        mutationType { name }
+        types { kind name description }
+      }
+    }`;
+    return this.graphql({ operationName: 'IntrospectionQuery', query, variables: {} }, { label: 'IntrospectionQuery' });
+  }
+
+  async getUserProfileRaw(username: string): Promise<GraphQLCallResult> {
+    const query = `query UserProfile($username: String!) {
+      userByUsername(username: $username) {
+        __typename id username fullName firstName lastName bio image url
+        isSubscribed timeCreated karma
+        roles { id name }
+        publicRepls { items { id title slug url isPrivate timeCreated timeUpdated } pageInfo { hasNextPage nextCursor } }
+      }
+    }`;
+    return this.graphql({ operationName: 'UserProfile', query, variables: { username } }, { label: `UserProfile_${username}` });
   }
 
   async getReplConnectionMetadataRaw(replId: string): Promise<{ status: number; ok: boolean; rawPath: string; responseText: string; responseJson?: unknown }> {
